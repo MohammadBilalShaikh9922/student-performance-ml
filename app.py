@@ -1,4 +1,3 @@
-```python
 import streamlit as st
 import pickle
 import numpy as np
@@ -1177,4 +1176,3 @@ st.markdown("""
     Built with Python, Streamlit & Machine Learning
 </div>
 """, unsafe_allow_html=True)
-```
