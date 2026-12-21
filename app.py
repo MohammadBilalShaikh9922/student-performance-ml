@@ -1,4 +1,4 @@
-
+```python
 import streamlit as st
 import pickle
 import numpy as np
@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 from pathlib import Path
 from datetime import datetime
 from model_evaluation import render_model_evaluation
+
 # =========================================================
 # PAGE CONFIGURATION
 # =========================================================
@@ -355,8 +356,10 @@ st.markdown("""
 
 if page == "Prediction Workspace":
 
-    st.markdown('<div class="section-label">01 / Student Assessment</div>',
-                unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-label">01 / Student Assessment</div>',
+        unsafe_allow_html=True
+    )
 
     st.subheader("Student Performance Predictor")
 
@@ -421,7 +424,7 @@ if page == "Prediction Workspace":
 
     if predict_button:
 
-        # Convert user-entered marks to the dataset's 0–20 scale.
+        # Convert user-entered marks to dataset's 0–20 scale.
         g1 = (g1_input / 30) * 20
         g2 = (g2_input / 30) * 20
 
@@ -438,29 +441,85 @@ if page == "Prediction Workspace":
 
         confidence = float(np.max(probabilities)) * 100
 
-        # Risk assessment
+        # =================================================
+        # PREDICTION EXPLAINABILITY
+        # =================================================
+
+        feature_names = [
+            "Study Time",
+            "Absences",
+            "First Period Grade (G1)",
+            "Second Period Grade (G2)"
+        ]
+
+        feature_values = np.array([
+            studytime,
+            absences,
+            g1,
+            g2
+        ], dtype=float)
+
+        feature_means = dataset[
+            ["studytime", "absences", "G1", "G2"]
+        ].mean().values
+
+        # Logistic Regression coefficients point toward
+        # model.classes_[1]. Orient contributions toward Pass.
+        pass_direction = 1 if model.classes_[1] == 1 else -1
+
+        feature_contributions = (
+            pass_direction
+            * model.coef_[0]
+            * (feature_values - feature_means)
+        )
+
+        explanation_df = pd.DataFrame({
+            "Feature": feature_names,
+            "Contribution": feature_contributions
+        })
+
+        explanation_df = explanation_df.sort_values(
+            by="Contribution",
+            ascending=False
+        )
+
+        # =================================================
+        # RISK ASSESSMENT
+        # =================================================
+
         if absences > 10:
             risk = "High"
             risk_color = "#ff7777"
             risk_description = "Attendance needs attention."
+
         elif absences > 5:
             risk = "Moderate"
             risk_color = "#f3c969"
             risk_description = "Monitor attendance regularly."
+
         else:
             risk = "Low"
             risk_color = "#69e58d"
             risk_description = "Attendance is within the lower-risk range."
 
-        # Performance category
+        # =================================================
+        # PERFORMANCE CATEGORY
+        # =================================================
+
         average_marks = (g1 + g2) / 2
 
         if average_marks < 10:
             category = "Needs Improvement"
+
         elif average_marks < 15:
             category = "Developing"
+
         else:
             category = "Strong Performance"
+
+        # =================================================
+        # SAVE RESULT
+        # =================================================
 
         st.session_state["student_result"] = {
             "prediction": int(prediction),
@@ -475,15 +534,20 @@ if page == "Prediction Workspace":
             "absences": absences,
             "g1": g1,
             "g2": g2,
+            "feature_contributions": explanation_df.to_dict("records"),
             "date": datetime.now().strftime("%d %b %Y, %I:%M %p")
         }
 
-    # Display latest prediction
+    # =====================================================
+    # DISPLAY LATEST PREDICTION
+    # =====================================================
+
     result = st.session_state.get("student_result")
 
     if result:
 
         st.markdown("---")
+
         st.markdown(
             '<div class="section-label">02 / Prediction Results</div>',
             unsafe_allow_html=True
@@ -494,6 +558,7 @@ if page == "Prediction Workspace":
         with result_col1:
 
             if result["prediction"] == 1:
+
                 st.markdown("""
                 <div class="result-pass">
                     <div class="small-muted">PREDICTED OUTCOME</div>
@@ -507,6 +572,7 @@ if page == "Prediction Workspace":
                 """, unsafe_allow_html=True)
 
             else:
+
                 st.markdown("""
                 <div class="result-fail">
                     <div class="small-muted">PREDICTED OUTCOME</div>
@@ -520,6 +586,7 @@ if page == "Prediction Workspace":
                 """, unsafe_allow_html=True)
 
         with result_col2:
+
             st.markdown("""
             <div class="panel">
                 <div class="small-muted">MODEL CONFIDENCE</div>
@@ -530,12 +597,19 @@ if page == "Prediction Workspace":
             </div>
             """.format(result["confidence"]), unsafe_allow_html=True)
 
+        # =================================================
+        # ACADEMIC INDICATORS
+        # =================================================
+
         st.markdown("### Academic Indicators")
 
         c1, c2, c3, c4 = st.columns(4)
 
         with c1:
-            st.metric("Pass Probability", f'{result["pass_probability"]:.1f}%')
+            st.metric(
+                "Pass Probability",
+                f'{result["pass_probability"]:.1f}%'
+            )
 
         with c2:
             st.metric("Attendance Risk", result["risk"])
@@ -544,7 +618,14 @@ if page == "Prediction Workspace":
             st.metric("Performance", result["category"])
 
         with c4:
-            st.metric("Average Marks", f'{result["average_marks"]:.1f}/20')
+            st.metric(
+                "Average Marks",
+                f'{result["average_marks"]:.1f}/20'
+            )
+
+        # =================================================
+        # PASS PROBABILITY
+        # =================================================
 
         st.markdown("### Pass Probability")
 
@@ -557,12 +638,95 @@ if page == "Prediction Workspace":
             f'{result["pass_probability"]:.2f}%'
         )
 
+        # =================================================
+        # INDIVIDUAL PREDICTION EXPLANATION
+        # =================================================
+
+        if result.get("feature_contributions"):
+
+            st.markdown("---")
+            st.markdown("### Prediction Explanation")
+
+            st.write(
+                "Understand how each academic input influenced the "
+                "model's prediction compared with the average values "
+                "in the training dataset."
+            )
+
+            explanation_display = pd.DataFrame(
+                result["feature_contributions"]
+            )
+
+            explanation_display["Influence"] = np.where(
+                explanation_display["Contribution"] > 0,
+                "Pushes toward Pass",
+                np.where(
+                    explanation_display["Contribution"] < 0,
+                    "Pushes toward Fail",
+                    "Neutral"
+                )
+            )
+
+            st.dataframe(
+                explanation_display.rename(
+                    columns={
+                        "Contribution": "Model Contribution"
+                    }
+                ).round(4),
+                use_container_width=True,
+                hide_index=True
+            )
+
+            fig, ax = plt.subplots(figsize=(9, 4))
+
+            bars = ax.barh(
+                explanation_display["Feature"],
+                explanation_display["Contribution"]
+            )
+
+            ax.axvline(0, linewidth=1)
+
+            ax.set_xlabel(
+                "Contribution toward Pass (log-odds)"
+            )
+
+            ax.set_title(
+                "Individual Prediction Explanation"
+            )
+
+            ax.invert_yaxis()
+
+            ax.spines["top"].set_visible(False)
+            ax.spines["right"].set_visible(False)
+
+            fig.tight_layout()
+
+            st.pyplot(
+                fig,
+                use_container_width=True
+            )
+
+            plt.close(fig)
+
+            st.caption(
+                "Positive values push the model toward Pass; negative "
+                "values push it toward Fail. These values represent "
+                "model associations relative to dataset averages, "
+                "not proof of cause and effect. They are not percentages."
+            )
+
+        # =================================================
+        # ACADEMIC PERFORMANCE ANALYSIS
+        # =================================================
+
         st.markdown("### Academic Performance Analysis")
 
         chart_col1, chart_col2 = st.columns(2)
 
         with chart_col1:
+
             fig, ax = plt.subplots(figsize=(6, 3.5))
+
             fig.patch.set_facecolor("#101a14")
             ax.set_facecolor("#101a14")
 
@@ -588,7 +752,9 @@ if page == "Prediction Workspace":
             plt.close(fig)
 
         with chart_col2:
+
             fig, ax = plt.subplots(figsize=(6, 3.5))
+
             fig.patch.set_facecolor("#101a14")
             ax.set_facecolor("#101a14")
 
@@ -604,7 +770,11 @@ if page == "Prediction Workspace":
 
             ax.set_ylim(0, 100)
             ax.set_ylabel("Probability (%)", color="#c0cec4")
-            ax.set_title("Predicted Outcome Probability", color="#effff2")
+            ax.set_title(
+                "Predicted Outcome Probability",
+                color="#effff2"
+            )
+
             ax.tick_params(colors="#c0cec4")
             ax.spines["bottom"].set_color("#53665a")
             ax.spines["left"].set_color("#53665a")
@@ -613,6 +783,10 @@ if page == "Prediction Workspace":
 
             st.pyplot(fig, use_container_width=True)
             plt.close(fig)
+
+        # =================================================
+        # PERSONALIZED RECOMMENDATIONS
+        # =================================================
 
         st.markdown("### Personalized Study Recommendations")
 
@@ -647,6 +821,7 @@ if page == "Prediction Workspace":
             """)
 
         if result["risk"] != "Low":
+
             st.info(
                 "Attendance recommendation: review missed classes and "
                 "create a plan to improve attendance."
@@ -656,10 +831,18 @@ if page == "Prediction Workspace":
             "Prediction generated on " + result["date"]
         )
 
+        # =================================================
+        # DOWNLOAD PREDICTION REPORT
+        # =================================================
+
         report = pd.DataFrame([{
-            "Prediction": "Pass" if result["prediction"] == 1 else "Fail",
+            "Prediction": (
+                "Pass" if result["prediction"] == 1 else "Fail"
+            ),
             "Model Confidence (%)": round(result["confidence"], 2),
-            "Pass Probability (%)": round(result["pass_probability"], 2),
+            "Pass Probability (%)": round(
+                result["pass_probability"], 2
+            ),
             "Attendance Risk": result["risk"],
             "Performance Category": result["category"],
             "Study Time": result["studytime"],
@@ -679,6 +862,7 @@ if page == "Prediction Workspace":
         )
 
     else:
+
         st.markdown("""
         <div class="panel">
             <div class="section-label">READY FOR ANALYSIS</div>
@@ -705,25 +889,38 @@ elif page == "Academic Analytics":
     st.subheader("Dataset Analytics")
 
     if dataset is None:
+
         st.warning(
             "The dataset could not be found at "
             "dataset/student_data.csv."
         )
+
         st.stop()
 
     required_columns = [
         "studytime", "absences", "G1", "G2", "G3"
     ]
 
-    if not all(column in dataset.columns for column in required_columns):
-        st.error("The dataset does not contain all required academic columns.")
+    if not all(
+        column in dataset.columns
+        for column in required_columns
+    ):
+
+        st.error(
+            "The dataset does not contain all required academic columns."
+        )
+
         st.stop()
 
     total_students = len(dataset)
     average_final = dataset["G3"].mean()
     pass_count = int((dataset["G3"] >= 10).sum())
     fail_count = total_students - pass_count
-    pass_rate = (pass_count / total_students * 100) if total_students else 0
+
+    pass_rate = (
+        pass_count / total_students * 100
+        if total_students else 0
+    )
 
     k1, k2, k3, k4 = st.columns(4)
 
@@ -738,7 +935,9 @@ elif page == "Academic Analytics":
     chart1, chart2 = st.columns(2)
 
     with chart1:
+
         fig, ax = plt.subplots(figsize=(6, 4))
+
         fig.patch.set_facecolor("#101a14")
         ax.set_facecolor("#101a14")
 
@@ -758,7 +957,9 @@ elif page == "Academic Analytics":
         plt.close(fig)
 
     with chart2:
+
         fig, ax = plt.subplots(figsize=(6, 4))
+
         fig.patch.set_facecolor("#101a14")
         ax.set_facecolor("#101a14")
 
@@ -781,7 +982,9 @@ elif page == "Academic Analytics":
     chart3, chart4 = st.columns(2)
 
     with chart3:
+
         fig, ax = plt.subplots(figsize=(6, 4))
+
         fig.patch.set_facecolor("#101a14")
         ax.set_facecolor("#101a14")
 
@@ -802,9 +1005,11 @@ elif page == "Academic Analytics":
         plt.close(fig)
 
     with chart4:
+
         grade_data = dataset[["G1", "G2", "G3"]].mean()
 
         fig, ax = plt.subplots(figsize=(6, 4))
+
         fig.patch.set_facecolor("#101a14")
         ax.set_facecolor("#101a14")
 
@@ -842,11 +1047,18 @@ elif page == "Academic Analytics":
 
 
 # =========================================================
+# MODEL EVALUATION
+# =========================================================
+
+elif page == "Model Evaluation":
+
+    render_model_evaluation(dataset)
+
+
+# =========================================================
 # ABOUT PAGE
 # =========================================================
-elif page == "Model Evaluation":
-    render_model_evaluation(dataset)
-    
+
 elif page == "About StudentIQ":
 
     st.markdown(
@@ -858,7 +1070,9 @@ elif page == "About StudentIQ":
 
     st.markdown("""
     <div class="panel">
-        <h2 style="color:#6ce995 !important;">Academic Intelligence Platform</h2>
+        <h2 style="color:#6ce995 !important;">
+            Academic Intelligence Platform
+        </h2>
         <p>
             StudentIQ is a Machine Learning-powered academic analysis
             application designed to estimate student performance,
@@ -871,25 +1085,45 @@ elif page == "About StudentIQ":
     st.markdown("### How the Prediction Engine Works")
 
     steps = [
-        ("01", "Input Collection",
-         "Study time, attendance and previous examination marks are collected."),
-        ("02", "Feature Processing",
-         "The entered academic information is converted into the format expected by the trained model."),
-        ("03", "Machine Learning",
-         "A Logistic Regression classifier estimates the student's academic outcome."),
-        ("04", "Result Analysis",
-         "The application displays the predicted result, probabilities and academic indicators."),
-        ("05", "Study Recommendations",
-         "Recommendations are provided to encourage stronger learning habits.")
+        (
+            "01",
+            "Input Collection",
+            "Study time, attendance and previous examination marks are collected."
+        ),
+        (
+            "02",
+            "Feature Processing",
+            "The entered academic information is converted into the format expected by the trained model."
+        ),
+        (
+            "03",
+            "Machine Learning",
+            "A Logistic Regression classifier estimates the student's academic outcome."
+        ),
+        (
+            "04",
+            "Result Analysis",
+            "The application displays the predicted result, probabilities and academic indicators."
+        ),
+        (
+            "05",
+            "Study Recommendations",
+            "Recommendations are provided to encourage stronger learning habits."
+        )
     ]
 
     for number, heading, description in steps:
+
         st.markdown(f"""
         <div class="panel">
-            <span style="color:#65e78b;font-weight:800;">{number}</span>
+            <span style="color:#65e78b;font-weight:800;">
+                {number}
+            </span>
+
             <strong style="font-size:17px;margin-left:12px;color:#f0fff2;">
                 {heading}
             </strong>
+
             <p class="small-muted" style="margin:8px 0 0 30px;">
                 {description}
             </p>
@@ -911,11 +1145,15 @@ elif page == "About StudentIQ":
     cols = st.columns(4)
 
     for index, technology in enumerate(technologies):
+
         with cols[index % 4]:
+
             st.markdown(f"""
             <div class="metric-card" style="text-align:center;
                  min-height:65px;padding:15px;margin-bottom:12px;">
-                <strong style="color:#79e99a;">{technology}</strong>
+                <strong style="color:#79e99a;">
+                    {technology}
+                </strong>
             </div>
             """, unsafe_allow_html=True)
 
@@ -939,3 +1177,4 @@ st.markdown("""
     Built with Python, Streamlit & Machine Learning
 </div>
 """, unsafe_allow_html=True)
+```
