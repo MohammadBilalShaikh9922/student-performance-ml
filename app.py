@@ -6,7 +6,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from pathlib import Path
 from datetime import datetime
-
+from model_evaluation import render_model_evaluation
 # =========================================================
 # PAGE CONFIGURATION
 # =========================================================
@@ -306,6 +306,7 @@ with st.sidebar:
         [
             "Prediction Workspace",
             "Academic Analytics",
+            "Model Evaluation",
             "About StudentIQ"
         ],
         label_visibility="visible"
@@ -843,7 +844,9 @@ elif page == "Academic Analytics":
 # =========================================================
 # ABOUT PAGE
 # =========================================================
-
+elif page == "Model Evaluation":
+    render_model_evaluation(dataset)
+    
 elif page == "About StudentIQ":
 
     st.markdown(
