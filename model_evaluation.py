@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 
 from sklearn.model_selection import train_test_split
 from sklearn.linear_model import LogisticRegression
+from sklearn.inspection import permutation_importance
 from sklearn.metrics import (
     accuracy_score,
     precision_score,
@@ -59,6 +60,30 @@ def render_model_evaluation(dataset):
     model.fit(X_train, y_train)
 
     predictions = model.predict(X_test)
+    importance_result = permutation_importance(
+        model,
+        X_test,
+        y_test,
+        n_repeats=20,
+        random_state=42,
+        scoring="accuracy"
+    )
+    
+    importance_df = pd.DataFrame({
+        "Feature": [
+            "Study Time",
+            "Absences",
+            "First Period Grade (G1)",
+            "Second Period Grade (G2)"
+        ],
+        "Importance": importance_result.importances_mean,
+        "Standard Deviation": importance_result.importances_std
+    })
+    
+    importance_df = importance_df.sort_values(
+        by="Importance",
+        ascending=False
+    )
 
     accuracy = accuracy_score(y_test, predictions)
     precision = precision_score(
@@ -122,6 +147,39 @@ def render_model_evaluation(dataset):
     fig.colorbar(image, ax=ax)
     st.pyplot(fig, use_container_width=True)
     plt.close(fig)
+
+    st.markdown("---")
+    st.subheader("Feature Importance Analysis")
+    
+    st.write(
+        "This chart shows how much model accuracy decreases "
+        "when each feature is randomly shuffled. Higher values "
+        "indicate greater predictive importance."
+    )
+    
+    fig, ax = plt.subplots(figsize=(9, 4))
+    
+    ax.barh(
+        importance_df["Feature"],
+        importance_df["Importance"],
+        xerr=importance_df["Standard Deviation"],
+        capsize=4
+    )
+    
+    ax.set_xlabel("Mean Decrease in Accuracy")
+    ax.set_title("Permutation Feature Importance")
+    ax.invert_yaxis()
+    
+    fig.tight_layout()
+    
+    st.pyplot(fig, use_container_width=True)
+    plt.close(fig)
+    
+    st.dataframe(
+        importance_df.round(4),
+        use_container_width=True,
+        hide_index=True
+    )
 
     st.markdown("---")
     st.subheader("Classification Report")
